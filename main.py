@@ -19,106 +19,72 @@ class DenseLayer:
         exp_values = cp.exp(x - cp.max(x, axis=1, keepdims=True))
         return exp_values / cp.sum(exp_values, axis=1, keepdims=True)
 
-def load_dataset(data_dir, max_samples_per_class=500):
+def load_dataset(data_dir, max_samples_per_class=2500):
     X, y = [], []
-    classes = sorted(os.listdir(data_dir))
-    for class_id, class_name in enumerate(classes):
-        class_path = os.path.join(data_dir, class_name)
-        if not os.path.isdir(class_path): continue
-        count = 0
-        for img_name in os.listdir(class_path):
-            if count >= max_samples_per_class: break
-            img_path = os.path.join(class_path, img_name)
-            processed_img = preprocess_image(img_path)
-            if processed_img is not None:
-                X.append(processed_img)
-                y.append(class_id)
-                count += 1
+    classes = [d for d in os.listdir(data_dir) if os.path.isdir(os.path.join(data_dir, d))]
+    for class_name in classes:
+        try:
+                    
+                    actual_label = int(class_name) 
+                    class_path = os.path.join(data_dir, class_name)
+                    count = 0
+                    for img_name in os.listdir(class_path):
+                        if count >= max_samples_per_class: break
+                        img_path = os.path.join(class_path, img_name)
+                        processed_img = preprocess_image(img_path)
+                        if processed_img is not None:
+                            X.append(processed_img)
+                            y.append(actual_label) 
+                            count += 1
+        except ValueError:
+                    continue 
     return cp.array(X), cp.array(y)
 
 def calculate_loss(predictions, targets):
     samples = len(predictions)
     predictions = cp.clip(predictions, 1e-7, 1 - 1e-7)
     correct_confidences = predictions[cp.arange(samples), targets]
-    negative_log_likelihoods = -cp.log(correct_confidences)
-    return cp.mean(negative_log_likelihoods)
+    return cp.mean(-cp.log(correct_confidences))
 
 if __name__ == "__main__":
     print("Loading data...")
-    X_train, y_train = load_dataset('data/train_images', max_samples_per_class=500)
-    
+    X_train, y_train = load_dataset('data/train_images', max_samples_per_class=2500)
+    print(f"Total images loaded: {len(X_train)}")
     indices = cp.arange(len(X_train))
     cp.random.shuffle(indices)
-    X_train = X_train[indices]
-    y_train = y_train[indices]
-    
-    cnn = CNNLayerLogic(filter_size=3)
-    sample_out = cnn.convolution(X_train[0])
-    sample_out = cnn.max_pooling(sample_out)
-    flattened_size = sample_out.flatten().shape[0]
-    
+    X_train, y_train = X_train[indices], y_train[indices]
+    num_filters = 64
+    cnn = CNNLayerLogic(num_filters=num_filters, filter_size=3)
+    sample_conv = cnn.convolution(X_train[0])
+    sample_pool = cnn.max_pooling(sample_conv)
+    flattened_size = sample_pool.size
     dense = DenseLayer(input_size=flattened_size, output_size=43)
-    
-    epochs = 20
+    epochs = 50
     learning_rate = 0.001
-    
     print("Starting training...")
     for epoch in range(epochs):
-        if epoch > 0 and epoch % 5 == 0:
-            learning_rate *= 0.5
-            print(f"  >>> Learning Rate updated to: {learning_rate}")
-            
         epoch_loss = 0
         correct = 0
-        
+        if epoch > 0 and epoch % 10 == 0:
+            learning_rate *= 0.5
+            print(f"  >>> Learning Rate updated to: {learning_rate}")
         for i in range(len(X_train)):
-            img = X_train[i]
-            target = y_train[i]
-            
             if i % 1000 == 0 and i > 0:
-                print(f"  --> Processed {i} out of {len(X_train)} images...")
-                
-            conv_out = cnn.convolution(img)
+                print(f"  --> Epoch {epoch+1}: Processed {i}/{len(X_train)} images...")
+            conv_out = cnn.convolution(X_train[i])
             relu_out = cnn.relu(conv_out)
             pool_out = cnn.max_pooling(relu_out)
-            flat_out = cp.array(cnn.flatten(pool_out)).reshape(1, -1)
-            
+            flat_out = pool_out.flatten().reshape(1, -1)
             dense_out = dense.forward(flat_out)
             probs = dense.softmax(dense_out)
-            
-            loss = calculate_loss(probs, cp.array([target]))
+            loss = calculate_loss(probs, cp.array([y_train[i]]))
             epoch_loss += loss
-            
             d_out = probs.copy()
-            d_out[0, target] -= 1 
+            d_out[0, y_train[i]] -= 1
             dense.weights -= learning_rate * cp.dot(flat_out.T, d_out)
             dense.biases -= learning_rate * d_out
-            
-            prediction = cp.argmax(probs, axis=1)
-            if prediction == target:
+            if cp.argmax(probs) == y_train[i]:
                 correct += 1
-                
-        print(f"Epoch {epoch+1}/{epochs} - Loss: {epoch_loss/len(X_train):.4f} - Accuracy: {correct/len(X_train):.4f}")
-
-    print("Evaluating model...")
-    y_pred = []
-    for i in range(len(X_train)):
-        img = X_train[i]
-        conv_out = cnn.convolution(img)
-        relu_out = cnn.relu(conv_out)
-        pool_out = cnn.max_pooling(relu_out)
-        flat_out = cp.array(cnn.flatten(pool_out)).reshape(1, -1)
-        dense_out = dense.forward(flat_out)
-        probs = dense.softmax(dense_out)
-        y_pred.append(cp.argmax(probs, axis=1)[0])
-        
-    evaluate_and_plot(y_train, cp.array(y_pred))
-    
-    print("Saving model weights...")
+        print(f"Epoch {epoch+1}/{epochs} Accuracy: {correct/len(X_train):.4f} - Loss: {epoch_loss/len(X_train):.4f}")
     with open('model_weights.pkl', 'wb') as f:
-        pickle.dump({
-            'cnn_filter': cnn.filter.get(), 
-            'dense_weights': dense.weights.get(), 
-            'dense_biases': dense.biases.get()
-        }, f)
-    print("Done!")
+        pickle.dump({'cnn_filter': cnn.filters.get(), 'dense_weights': dense.weights.get(), 'dense_biases': dense.biases.get()}, f)

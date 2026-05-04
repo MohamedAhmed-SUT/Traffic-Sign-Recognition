@@ -88,3 +88,5 @@ if __name__ == "__main__":
         print(f"Epoch {epoch+1}/{epochs} Accuracy: {correct/len(X_train):.4f} - Loss: {epoch_loss/len(X_train):.4f}")
     with open('model_weights.pkl', 'wb') as f:
         pickle.dump({'cnn_filter': cnn.filters.get(), 'dense_weights': dense.weights.get(), 'dense_biases': dense.biases.get()}, f)
+    print("Starting Evaluation on Test Set...")
+    evaluate_and_plot('data/test_images', cnn.filters.get(), dense.weights.get(), dense.biases.get())

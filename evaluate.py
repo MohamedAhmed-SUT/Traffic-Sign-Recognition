@@ -8,6 +8,9 @@ import seaborn as sns
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
 from preprocessing import preprocess_image
 from model_logic import CNNLayerLogic
+import tensorflow as tf
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
 
 def evaluate_and_plot(test_dir, csv_path, cnn_filters, dense_weights, dense_biases):
     X_test, y_true = [], []
@@ -60,3 +63,44 @@ def evaluate_and_plot(test_dir, csv_path, cnn_filters, dense_weights, dense_bias
     plt.ylabel("True Label")
     plt.xlabel("Predicted Label")
     plt.show()
+
+model = tf.keras.models.load_model('traffic_sign_transfer_model.h5')
+
+test_df = pd.read_csv('data/Test.csv')
+
+test_df['Path'] = test_df['Path'].apply(lambda x: x.split('/')[-1])
+
+test_df['ClassId'] = test_df['ClassId'].astype(str)
+
+test_datagen = ImageDataGenerator(preprocessing_function=preprocess_input)
+
+
+test_generator = test_datagen.flow_from_dataframe(
+    dataframe=test_df,
+    directory='data/test_images', 
+    x_col='Path',
+    y_col='ClassId',
+    target_size=(96, 96),
+    batch_size=32,
+    class_mode='categorical',
+    shuffle=False
+)
+
+
+print("Running predictions...")
+y_pred = model.predict(test_generator)
+y_pred_classes = np.argmax(y_pred, axis=1)
+y_true = test_generator.classes
+
+
+print(classification_report(y_true, y_pred_classes))
+
+
+cm = confusion_matrix(y_true, y_pred_classes)
+plt.figure(figsize=(15, 10))
+sns.heatmap(cm, annot=False, cmap='Blues')
+plt.xlabel('Predicted')
+plt.ylabel('Actual')
+plt.title('Confusion Matrix - Transfer Learning')
+plt.savefig('confusion_matrix_transfer.png')
+plt.show()

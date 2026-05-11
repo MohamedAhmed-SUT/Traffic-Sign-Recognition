@@ -25,8 +25,6 @@ def save_confusion_matrix(y_true, y_pred, model_name):
     plt.close()
 
 data_dir = 'data/train_images'
-X, y = load_and_preprocess_data(data_dir, img_size=(32, 32), augment=False)
-_, _, (X_test, y_test) = prepare_final_data(X, y)
 
 models_to_evaluate = {
     "Scratch CNN": "models/scratch_model_v2.h5",
@@ -37,6 +35,9 @@ comparison_results = []
 
 for name, path in models_to_evaluate.items():
     model = tf.keras.models.load_model(path)
+    current_size = (96, 96) if name == "Transfer Learning" else (32, 32)
+    X, y = load_and_preprocess_data(data_dir, img_size=current_size, augment=False)
+    _, _, (X_test, y_test) = prepare_final_data(X, y)
     y_prob = model.predict(X_test)
     y_pred = np.argmax(y_prob, axis=1)
     
@@ -55,6 +56,8 @@ for name, path in models_to_evaluate.items():
     
     report = classification_report(y_test, y_pred)
     save_classification_report(report, name)
+
+    del X, X_test, model
 
 df_comparison = pd.DataFrame(comparison_results)
 df_comparison.to_csv('results/model_comparison.csv', index=False)

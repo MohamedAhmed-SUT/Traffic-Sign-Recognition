@@ -42,9 +42,10 @@ if uploaded_file is not None:
     image = Image.open(uploaded_file)
     st.image(image, caption='Uploaded Image', use_container_width=True)
     
+    target_size = (96, 96) if model_choice == "Transfer Learning" else (32, 32)
    
     img_array = np.array(image)
-    img_array = cv2.resize(img_array, (32, 32))
+    img_array = cv2.resize(img_array, target_size)
     img_array = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR) 
     
     if model_choice == "Scratch CNN":

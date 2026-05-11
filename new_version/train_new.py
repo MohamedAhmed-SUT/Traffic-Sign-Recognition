@@ -21,11 +21,15 @@ model_scratch = build_cnn_model(input_shape=(32, 32, 3), num_classes=43)
 model_scratch.fit(X_train, y_train, validation_data=(X_val, y_val), epochs=20, batch_size=32)
 model_scratch.save('models/scratch_model_v2.h5')
 
+print("Loading NEW data for Transfer Learning (224x224)...")
+X_tl, y_tl = load_and_preprocess_data(data_dir, img_size=(96, 96), augment=False)
+(X_train_tl, y_train_tl), (X_val_tl, y_val_tl), _ = prepare_final_data(X_tl, y_tl)
+
 print("Starting Transfer Learning Training (Phase 1)...")
-model_transfer, base_model = build_transfer_model(input_shape=(32, 32, 3), num_classes=43)
-model_transfer.fit(X_train, y_train, validation_data=(X_val, y_val), epochs=5, batch_size=32)
+model_transfer, base_model = build_transfer_model(input_shape=(96, 96, 3), num_classes=43)
+model_transfer.fit(X_train_tl, y_train_tl, validation_data=(X_val_tl, y_val_tl), epochs=5, batch_size=32)
 
 print("Starting Transfer Learning Training (Phase 2 - Fine Tuning)...")
 model_transfer = apply_fine_tuning(model_transfer, base_model)
-model_transfer.fit(X_train, y_train, validation_data=(X_val, y_val), epochs=5, batch_size=32)
+model_transfer.fit(X_train_tl, y_train_tl, validation_data=(X_val_tl, y_val_tl), epochs=5, batch_size=32)
 model_transfer.save('models/transfer_model_v2.h5')

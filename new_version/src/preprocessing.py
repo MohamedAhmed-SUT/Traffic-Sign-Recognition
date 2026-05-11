@@ -36,7 +36,7 @@ def load_and_preprocess_data(data_dir, img_size=(32, 32), augment=True):
             
             img = cv2.resize(img, img_size)
             img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-            normalized_img = img / 255.0
+            normalized_img = (img / 255.0).astype('float32')
             
             images.append(normalized_img)
             labels.append(int(class_id))
